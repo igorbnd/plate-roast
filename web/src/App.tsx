@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import confetti from "canvas-confetti";
+import { QRCodeSVG } from "qrcode.react";
 import "./App.css";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
@@ -40,6 +41,7 @@ export default function App() {
   const [result, setResult] = useState<Check | null>(null);
   const [board, setBoard] = useState<Row[]>([]);
   const [banner, setBanner] = useState("");
+  const [count, setCount] = useState(0);
   const topRef = useRef<string | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
 
@@ -58,6 +60,8 @@ export default function App() {
       }
       topRef.current = newTop;
       setBoard(data);
+      const { count: c } = await supabase.from("checks").select("reg", { count: "exact", head: true });
+      setCount(c ?? 0);
     };
     load();
     const ch = supabase.channel("checks")
@@ -112,7 +116,12 @@ export default function App() {
       <header>
         <h1>Plate Roast <span>🔥</span></h1>
         <p>Type a UK number plate. We read its real MOT history and roast it.</p>
+        {count > 0 && <div className="count">🔥 <b>{count}</b> cars roasted tonight</div>}
       </header>
+      <aside className="qr">
+        <QRCodeSVG value="https://plate-roast-kappa.vercel.app" size={150} marginSize={2} />
+        <span>Scan to roast<br />your car</span>
+      </aside>
 
       <form className="search" onSubmit={(e) => { e.preventDefault(); roast(); }}>
         <div className="plate">
