@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import confetti from "canvas-confetti";
 import { QRCodeSVG } from "qrcode.react";
+import { renderCard } from "./card";
 import "./App.css";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
@@ -50,6 +51,7 @@ export default function App() {
   const [board, setBoard] = useState<Row[]>([]);
   const [banner, setBanner] = useState("");
   const [count, setCount] = useState(0);
+  const [saving, setSaving] = useState(false);
   const topRef = useRef<string | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
 
@@ -108,6 +110,24 @@ export default function App() {
       setError((e as Error).message);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function saveCard() {
+    if (!result) return;
+    setSaving(true);
+    try {
+      const blob = await renderCard(result);
+      const file = new File([blob], `plate-roast-${result.reg}.png`, { type: "image/png" });
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: "Plate Roast" }).catch(() => {});
+      } else {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      }
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -189,7 +209,10 @@ export default function App() {
             <p className="script">💬 “{result.roast.haggle_script}”</p>
           </div>
 
-          <button className="share" onClick={share}>Share the roast 📣</button>
+          <div className="actions">
+            <button className="share" onClick={share}>Share link 📣</button>
+            <button className="share alt" onClick={saveCard} disabled={saving}>{saving ? "Drawing…" : "Save roast card 🖼"}</button>
+          </div>
         </section>
       )}
 

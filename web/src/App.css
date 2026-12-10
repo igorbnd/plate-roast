@@ -81,3 +81,7 @@ footer { margin-top: 32px; color: var(--muted); font-size: 0.8rem; text-align: c
 @media (min-width: 1100px) {
   .qr { display: grid; justify-items: center; gap: 8px; position: fixed; right: 32px; top: 32px; background: #fff; color: #111; padding: 12px; border-radius: 16px; box-shadow: 0 10px 40px rgb(0 0 0 / 0.2); font-weight: 800; text-align: center; }
 }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+.actions .share { width: 100%; margin: 0; }
+.share.alt { background: var(--hot); color: #fff; }
+.share:disabled { opacity: 0.7; }
