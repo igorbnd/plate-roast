@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import confetti from "canvas-confetti";
 import { QRCodeSVG } from "qrcode.react";
 import { renderCard } from "./card";
+import Battle from "./Battle";
 import "./App.css";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
@@ -114,6 +115,14 @@ export default function App() {
     }
   }
 
+  async function ensureRoasted(plate: string) {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/roast`, {
+      method: "POST", headers: { "content-type": "application/json", "x-client-id": clientId() },
+      body: JSON.stringify({ reg: plate, spice, nickname: name.trim() || undefined }),
+    });
+    return res.ok;
+  }
+
   async function saveCard() {
     if (!result) return;
     setSaving(true);
@@ -219,6 +228,8 @@ export default function App() {
           </div>
         </section>
       )}
+
+      <Battle supabase={supabase} roastPlate={ensureRoasted} clientId={clientId} board={board} />
 
       <section className="board">
         <h2>🏆 Hall of Shame <small>live</small></h2>
