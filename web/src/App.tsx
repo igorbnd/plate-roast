@@ -12,14 +12,14 @@ type Point = { date: string; miles: number; flag: null | "typo" | "rollback" };
 type Check = {
   reg: string; masked_reg: string; make: string; model: string; colour: string; fuel: string;
   year: number | null; mileage: number | null; tests: number; fails: number; heap_score: number;
-  ulez: string; spice: string; image_url: string | null;
+  ulez: string; spice: string; image_url: string | null; nickname: string | null;
   roast: { headline: string; lines: string[]; verdict: string; buyer_verdict: string; buyer_reason: string; haggle_script: string };
   analysis: {
     mileage: Point[]; worst: { date: string; text: string; dangerous: boolean }[];
     repeats: { text: string; times: number }[]; typos: number[]; rollbacks: number; majors: number; dangerous: number;
   };
 };
-type Row = Pick<Check, "reg" | "masked_reg" | "make" | "model" | "colour" | "year" | "heap_score" | "image_url">;
+type Row = Pick<Check, "reg" | "masked_reg" | "make" | "model" | "colour" | "year" | "heap_score" | "image_url" | "nickname">;
 
 const DEMO = ["CW05HBB", "BF11VXH", "WG16ZYS"];
 const SPICES = [
@@ -52,6 +52,7 @@ export default function App() {
   const [banner, setBanner] = useState("");
   const [count, setCount] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [name, setName] = useState(() => { try { return localStorage.getItem("pr-name") ?? ""; } catch { return ""; } });
   const topRef = useRef<string | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
 
@@ -59,7 +60,7 @@ export default function App() {
   useEffect(() => {
     const load = async () => {
       const { data } = await supabase.from("checks")
-        .select("reg,masked_reg,make,model,colour,year,heap_score,image_url")
+        .select("reg,masked_reg,make,model,colour,year,heap_score,image_url,nickname")
         .order("heap_score", { ascending: false }).limit(10);
       if (!data) return;
       const newTop = data[0]?.reg ?? null;
@@ -78,7 +79,7 @@ export default function App() {
       .on("postgres_changes", { event: "*", schema: "public", table: "checks" }, (p) => {
         load();
         const row = p.new as Check;
-        setResult((r) => (r && row?.reg === r.reg ? { ...r, image_url: row.image_url ?? r.image_url } : r));
+        setResult((r) => (r && row?.reg === r.reg ? { ...r, image_url: row.image_url ?? r.image_url, nickname: row.nickname ?? r.nickname } : r));
       })
       .subscribe();
     return () => { supabase.removeChannel(ch); };
@@ -99,7 +100,7 @@ export default function App() {
     try {
       const res = await fetch(`${SUPABASE_URL}/functions/v1/roast`, {
         method: "POST", headers: { "content-type": "application/json", "x-client-id": clientId() },
-        body: JSON.stringify({ reg: clean, spice: s }),
+        body: JSON.stringify({ reg: clean, spice: s, nickname: name.trim() || undefined }),
       });
       const data = await res.json();
       if (!res.ok || data.error) throw new Error(data.error ?? "Something went wrong");
@@ -156,6 +157,8 @@ export default function App() {
           <span className="gb">UK</span>
           <input value={reg} onChange={(e) => setReg(e.target.value.toUpperCase())} placeholder="AB12 CDE" maxLength={9} autoCapitalize="characters" aria-label="Number plate" />
         </div>
+        <input className="name" value={name} maxLength={20} placeholder="Your name or nickname (optional)" aria-label="Your nickname"
+          onChange={(e) => { setName(e.target.value); try { localStorage.setItem("pr-name", e.target.value); } catch { /* ignore */ } }} />
         <div className="spice" role="radiogroup" aria-label="Roast strength">
           {SPICES.map((s) => (
             <button type="button" key={s.id} className={spice === s.id ? "on" : ""} aria-pressed={spice === s.id}
@@ -179,6 +182,7 @@ export default function App() {
             <div>
               <div className="car">{result.year} {title(result.make)} {title(result.model)}</div>
               <div className="sub">{title(result.colour)} · {title(result.fuel)} · {result.mileage?.toLocaleString() ?? "?"} mi</div>
+              {result.nickname && <div className="by">roasted by <b>{result.nickname}</b></div>}
             </div>
             <div className="score"><b>{result.heap_score}</b><small>/100 {emoji(result.heap_score)}</small><em>{label(result.heap_score)}</em></div>
           </div>
@@ -224,7 +228,7 @@ export default function App() {
             <li key={r.reg} onClick={() => roast(r.reg)}>
               <span className="rank">{i + 1}</span>
               {r.image_url ? <img src={r.image_url} alt="" /> : <span className="thumb">🚗</span>}
-              <span className="who"><b>{r.year} {title(r.make)} {title(r.model)}</b><small>{r.masked_reg} · {title(r.colour)}</small></span>
+              <span className="who"><b>{r.year} {title(r.make)} {title(r.model)}</b><small>{r.masked_reg} · {title(r.colour)}{r.nickname ? ` · by ${r.nickname}` : ""}</small></span>
               <span className="pts">{r.heap_score}{emoji(r.heap_score)}</span>
             </li>
           ))}

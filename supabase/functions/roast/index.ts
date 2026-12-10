@@ -227,20 +227,33 @@ async function makePicture(reg: string, v: any, a: ReturnType<typeof analyse>) {
   }
 }
 
+// ---------- Nicknames: one per car, first claimer keeps it ----------
+async function claimNickname(reg: string, client: string, nickname: string | null) {
+  if (!nickname) return null;
+  const { data: claim } = await db.from("nickname_claims").select("client").eq("reg", reg).maybeSingle();
+  if (claim && claim.client !== client) return null; // someone else owns this car's name
+  if (!claim) await db.from("nickname_claims").insert({ reg, client });
+  await db.from("checks").update({ nickname }).eq("reg", reg);
+  return nickname;
+}
+
 // ---------- Handler ----------
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
-    const { reg: raw, spice = "spicy" } = await req.json();
+    const { reg: raw, spice = "spicy", nickname: rawName } = await req.json();
     const reg = String(raw ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (reg.length < 2 || reg.length > 8) return json({ error: "That doesn't look like a UK number plate." }, 400);
-
-    const { data: cached } = await db.from("checks").select("*").eq("reg", reg).maybeSingle();
-    if (cached && cached.spice === spice && cached.roast) return json(cached);
-
-    // Rate limit fresh roasts only: per visitor, plus a global cap. Cached plates stay free.
+    const nickname = String(rawName ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 20) || null;
     const client = (req.headers.get("x-client-id") ?? "").slice(0, 64) ||
       (req.headers.get("x-forwarded-for") ?? "anon").split(",")[0].trim();
+
+    const { data: cached } = await db.from("checks").select("*").eq("reg", reg).maybeSingle();
+    if (cached && cached.spice === spice && cached.roast) {
+      return json({ ...cached, nickname: (await claimNickname(reg, client, nickname)) ?? cached.nickname });
+    }
+
+    // Rate limit fresh roasts only: per visitor, plus a global cap. Cached plates stay free.
     const since = new Date(Date.now() - 10 * 60_000).toISOString();
     const [mine, everyone] = await Promise.all([
       db.from("roast_log").select("id", { count: "exact", head: true }).eq("client", client).gte("at", since),
@@ -269,12 +282,13 @@ Deno.serve(async (req) => {
     };
     const { error } = await db.from("checks").upsert(row);
     if (error) throw error;
+    const claimed = await claimNickname(reg, client, nickname);
 
     if (!cached?.image_url) {
       // @ts-ignore EdgeRuntime is provided by Supabase
       EdgeRuntime.waitUntil(makePicture(reg, v, a));
     }
-    return json(row);
+    return json({ ...row, nickname: claimed ?? cached?.nickname ?? null });
   } catch (e) {
     console.error(e);
     return json({ error: "The roast machine stalled. Try again in a sec." }, 500);
