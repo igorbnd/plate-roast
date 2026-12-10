@@ -4,7 +4,7 @@ import Anthropic from "npm:@anthropic-ai/sdk";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, x-client-id, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const json = (body: unknown, status = 200) =>
@@ -237,6 +237,18 @@ Deno.serve(async (req) => {
 
     const { data: cached } = await db.from("checks").select("*").eq("reg", reg).maybeSingle();
     if (cached && cached.spice === spice && cached.roast) return json(cached);
+
+    // Rate limit fresh roasts only: per visitor, plus a global cap. Cached plates stay free.
+    const client = (req.headers.get("x-client-id") ?? "").slice(0, 64) ||
+      (req.headers.get("x-forwarded-for") ?? "anon").split(",")[0].trim();
+    const since = new Date(Date.now() - 10 * 60_000).toISOString();
+    const [mine, everyone] = await Promise.all([
+      db.from("roast_log").select("id", { count: "exact", head: true }).eq("client", client).gte("at", since),
+      db.from("roast_log").select("id", { count: "exact", head: true }).gte("at", since),
+    ]);
+    if ((mine.count ?? 0) >= 15) return json({ error: "Easy, tiger 🐯 You've roasted 15 cars in 10 minutes. Give it a breather." }, 429);
+    if ((everyone.count ?? 0) >= 200) return json({ error: "The roast oven is overheating 🔥 Try again in a minute." }, 429);
+    await db.from("roast_log").insert({ client });
 
     const v = await fetchVehicle(reg);
     if (!v) return json({ error: "No MOT record for that plate. Typo, or too young to roast 🍼" }, 404);

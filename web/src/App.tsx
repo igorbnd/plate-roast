@@ -28,6 +28,14 @@ const SPICES = [
 ];
 const LOADING = ["Consulting the MOT gods…", "Counting the rust…", "Checking the odometer for lies…", "Sharpening the jokes…", "Asking the tyres how they feel…"];
 
+function clientId() {
+  try {
+    let id = localStorage.getItem("pr-client");
+    if (!id) { id = crypto.randomUUID(); localStorage.setItem("pr-client", id); }
+    return id;
+  } catch { return "no-storage"; }
+}
+
 const emoji = (s: number) => (s >= 80 ? "💀" : s >= 60 ? "🗑️" : s >= 40 ? "😬" : s >= 20 ? "🙂" : "✨");
 const label = (s: number) => (s >= 80 ? "Absolute heap" : s >= 60 ? "Certified banger" : s >= 40 ? "Tired but trying" : s >= 20 ? "Respectable" : "Suspiciously clean");
 const title = (s: string) => s?.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
@@ -88,7 +96,7 @@ export default function App() {
     setReg(clean); setLoading(true); setError(""); setResult(null);
     try {
       const res = await fetch(`${SUPABASE_URL}/functions/v1/roast`, {
-        method: "POST", headers: { "content-type": "application/json" },
+        method: "POST", headers: { "content-type": "application/json", "x-client-id": clientId() },
         body: JSON.stringify({ reg: clean, spice: s }),
       });
       const data = await res.json();
